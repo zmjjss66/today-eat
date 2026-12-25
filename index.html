@@ -1,86 +1,297 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>今天吃什么？</title>
-<style>
-:root{--bg:#fff8f0;--ink:#352b26;--muted:#8b7b70;--accent:#ef784e;--card:#fff;--line:#f0e2d7}
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#fff7ed,#fff1e9);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:900px;margin:40px auto;padding:20px}.hero{text-align:center;margin-bottom:25px}.hero .emoji{font-size:42px}.hero h1{font-size:clamp(30px,5vw,46px);margin:8px 0}.hero p{color:var(--muted);margin:0}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:24px;box-shadow:0 12px 35px #6b3e1b10;margin:16px 0}
-.pick{text-align:center;padding:30px 20px}.dish{font-size:clamp(28px,5vw,42px);font-weight:800;margin:12px}.sub{color:var(--muted);font-size:14px}
-button{border:0;border-radius:12px;padding:12px 18px;background:var(--accent);color:white;font-weight:700;cursor:pointer;font-size:15px}button.secondary{background:#f8e9df;color:#714a39}button.danger{background:#fff0ee;color:#b74c3d}button:disabled{opacity:.5;cursor:not-allowed}
-.actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.field{display:flex;gap:8px;margin:10px 0}.field input,.field select{min-width:0;flex:1;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit}
-ul{padding:0;list-style:none;margin:0}.item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}.item small{color:var(--muted)}.item-actions{display:flex;gap:7px}.item-actions button{padding:7px 10px;font-size:13px}
-.tag{background:#fff0e7;color:#a45432;padding:4px 9px;border-radius:20px;font-size:12px}.status{font-size:13px;color:var(--muted);text-align:center;margin-top:12px}.topline{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.topline h2{margin:0;font-size:20px}.notice{background:#fff7e9;border-radius:12px;padding:12px;color:#805b3f;font-size:13px;line-height:1.6}
-.modal{position:fixed;inset:0;background:#21150f66;display:none;align-items:center;justify-content:center;padding:20px}.modal.show{display:flex}.modalbox{background:white;border-radius:18px;padding:22px;width:min(420px,100%)}.modalbox input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;margin:8px 0 14px;font:inherit}
-@media(max-width:650px){main{margin:15px auto;padding:12px}.grid{grid-template-columns:1fr}.panel{padding:18px}}
-</style></head>
-<body><main>
-<header class="hero"><div class="emoji">🍜 🥗 🍛</div><h1>今天吃什么？</h1><p>把选择困难交给随机转盘灵感 · 和朋友一起维护菜单</p></header>
-<section class="panel pick"><div class="sub">今天的幸运菜单是</div><div class="dish" id="picked">点击按钮，看看今天吃什么</div><div class="actions"><button id="roll">🎲 随机选一个</button><button class="secondary" id="again">再抽一次</button></div><div class="status" id="pickStatus"></div></section>
-<div class="grid"><section class="panel"><div class="topline"><h2>🍽️ 菜单列表</h2><span class="tag" id="count">0 道菜</span></div><div class="field"><input id="newDish" placeholder="添加一道菜，例如：番茄牛腩"><button id="add">添加</button></div><ul id="menu"></ul></section>
-<section class="panel"><h2>🌐 多人共享设置</h2><p class="sub">配置一次云端数据库，分享同一个网站链接，大家看到的是同一份菜单。</p>
-<div class="notice">当前未连接云端时，菜单只保存在此浏览器。要实现跨设备实时共享和多人修改，请按下方说明配置 Supabase；任何拿到共享链接的人都可以编辑。</div>
-<div class="field"><input id="supabaseUrl" placeholder="Supabase Project URL"></div><div class="field"><input id="supabaseKey" placeholder="Supabase anon/public key"></div>
-<div class="actions" style="justify-content:flex-start"><button id="connect">连接共享菜单</button><button class="secondary" id="disconnect">断开云端</button></div><div class="status" id="syncStatus">本地模式</div>
-</section></div>
-<section class="panel"><div class="topline"><h2>📝 使用说明</h2></div><ol style="line-height:1.9;color:#6e5c50;padding-left:22px"><li>添加、编辑或删除菜单，随机按钮会从当前菜单中抽取。</li><li>配置 Supabase 后，所有打开同一网站的人会同步看到菜单变化。</li><li>把部署后的网站网址发给朋友，他们即可一起添加、修改和删除菜单。</li></ol><p class="sub">提示：这是“持有链接即可编辑”的共享模式，没有账号权限区分。请勿放入私人信息。</p></section>
-</main>
-<div class="modal" id="editModal"><div class="modalbox"><h3>修改菜名</h3><input id="editValue"><div class="actions"><button id="saveEdit">保存修改</button><button class="secondary" id="cancelEdit">取消</button></div></div></div>
-<script>
-const $=id=>document.getElementById(id);
-let dishes=JSON.parse(localStorage.getItem('todayEatMenu')||'["宫保鸡丁","番茄炒蛋","黄焖鸡米饭","兰州拉面","麻辣烫","寿司","火锅","酸菜鱼"]');
-let supabase=null, channel=null, editing=null;
-function persist(){localStorage.setItem('todayEatMenu',JSON.stringify(dishes));render()}
-function render(){
- $('count').textContent=dishes.length+' 道菜';$('menu').innerHTML='';
- dishes.forEach((name,i)=>{const li=document.createElement('li');li.className='item';
- const span=document.createElement('span');span.textContent=name;
- const acts=document.createElement('div');acts.className='item-actions';
- const edit=document.createElement('button');edit.className='secondary';edit.textContent='编辑';edit.onclick=()=>openEdit(i);
- const del=document.createElement('button');del.className='danger';del.textContent='删除';del.onclick=()=>removeDish(i);
- acts.append(edit,del);li.append(span,acts);$('menu').append(li)});
-}
-function setStatus(t){$('syncStatus').textContent=t}
-function escapeText(s){return String(s).trim()}
-async function refreshCloud(){
- if(!supabase)return;
- const {data,error}=await supabase.from('dishes').select('*').order('created_at',{ascending:true});
- if(error){setStatus('同步读取失败：'+error.message);return}
- dishes=(data||[]).map(x=>x.name);localStorage.setItem('todayEatMenu',JSON.stringify(dishes));render();
-}
-async function addDish(){
- const name=escapeText($('newDish').value);if(!name)return;
- if(supabase){const {error}=await supabase.from('dishes').insert({name});if(error){alert('添加失败：'+error.message);return} $('newDish').value='';await refreshCloud()}
- else{dishes.push(name);$('newDish').value='';persist()}
-}
-async function removeDish(i){
- if(!confirm('确定删除「'+dishes[i]+'」吗？'))return;
- if(supabase){const {data,error}=await supabase.from('dishes').select('id,name').eq('name',dishes[i]).limit(1);if(error||!data?.length){alert('删除失败：'+(error?.message||'找不到记录'));return}const r=await supabase.from('dishes').delete().eq('id',data[0].id);if(r.error){alert(r.error.message);return}await refreshCloud()}
- else{dishes.splice(i,1);persist()}
-}
-function openEdit(i){editing=i;$('editValue').value=dishes[i];$('editModal').classList.add('show')}
-$('cancelEdit').onclick=()=>$('editModal').classList.remove('show');
-$('saveEdit').onclick=async()=>{
- const name=escapeText($('editValue').value);if(!name)return;
- const old=dishes[editing];
- if(supabase){const {data,error}=await supabase.from('dishes').select('id').eq('name',old).limit(1);if(error||!data?.length){alert('修改失败：找不到记录');return}const r=await supabase.from('dishes').update({name}).eq('id',data[0].id);if(r.error){alert(r.error.message);return}await refreshCloud()}
- else{dishes[editing]=name;persist()}
- $('editModal').classList.remove('show')
-};
-function pick(){if(!dishes.length){$('picked').textContent='先添加几道菜吧！';return}const name=dishes[Math.floor(Math.random()*dishes.length)];$('picked').textContent=name;$('pickStatus').textContent='共从 '+dishes.length+' 道菜单中抽取'}
-$('roll').onclick=pick;$('again').onclick=pick;$('add').onclick=addDish;$('newDish').addEventListener('keydown',e=>{if(e.key==='Enter')addDish()});
-$('connect').onclick=async()=>{
- const url=$('supabaseUrl').value.trim(),key=$('supabaseKey').value.trim();if(!url||!key){alert('请填写 Supabase URL 和 anon key');return}
- try{
-  if(!window.supabase || !window.supabase.createClient){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';s.onload=resolve;s.onerror=reject;document.head.append(s)})}
-  supabase=window.supabase.createClient(url,key);await refreshCloud();
-  channel=supabase.channel('dishes-live').on('postgres_changes',{event:'*',schema:'public',table:'dishes'},refreshCloud).subscribe();
-  localStorage.setItem('todayEatSupabaseUrl',url);localStorage.setItem('todayEatSupabaseKey',key);setStatus('已连接云端 · 实时同步中')
- }catch(e){supabase=null;setStatus('连接失败：'+e.message);alert('连接失败，请检查配置和数据库策略')}
-};
-$('disconnect').onclick=()=>{if(supabase&&channel)supabase.removeChannel(channel);supabase=null;channel=null;setStatus('已断开，当前为本地模式')};
-(async()=>{const u=localStorage.getItem('todayEatSupabaseUrl'),k=localStorage.getItem('todayEatSupabaseKey');if(u&&k){$('supabaseUrl').value=u;$('supabaseKey').value=k}})();
-render();
-</script></body></html>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#fff8ef">
+  <title>今天吃什么？</title>
+  <style>
+    :root {
+      --bg: #fff8ef; --card: #ffffff; --ink: #342b25; --muted: #897d72;
+      --accent: #f07848; --accent-dark: #d95d32; --line: #f0e4d8;
+      --green: #4d9871; --red: #d95d58; --shadow: 0 12px 32px rgba(91,61,37,.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; color: var(--ink);
+      background: radial-gradient(circle at top left, #ffead7 0, transparent 34%), var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .wrap { width: min(920px, calc(100% - 32px)); margin: 0 auto; padding: 42px 0 64px; }
+    header { text-align: center; margin-bottom: 28px; }
+    .eyebrow { color: var(--accent-dark); font-size: 13px; font-weight: 700; letter-spacing: 2px; }
+    h1 { margin: 8px 0 8px; font-size: clamp(32px, 7vw, 48px); letter-spacing: 1px; }
+    .subtitle { color: var(--muted); font-size: 15px; }
+    .panel { background: var(--card); border: 1px solid rgba(240,228,216,.9); border-radius: 24px; box-shadow: var(--shadow); padding: 24px; margin: 18px 0; }
+    .draw-panel { text-align: center; padding: 30px 22px; }
+    .dish-label { color: var(--muted); font-size: 14px; }
+    #pickedDish { min-height: 62px; display: grid; place-items: center; margin: 12px 0 20px; font-size: clamp(28px, 6vw, 40px); font-weight: 800; color: var(--accent-dark); overflow-wrap: anywhere; }
+    button { border: 0; cursor: pointer; font: inherit; transition: transform .12s ease, opacity .12s ease, background .12s ease; }
+    button:active { transform: scale(.98); }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .primary { color: white; background: var(--accent); border-radius: 999px; padding: 13px 30px; font-size: 16px; font-weight: 750; box-shadow: 0 7px 16px rgba(240,120,72,.22); }
+    .primary:hover { background: var(--accent-dark); }
+    .secondary { background: #fff0e6; color: var(--accent-dark); border-radius: 12px; padding: 10px 15px; font-weight: 700; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    h2 { margin: 0; font-size: 20px; }
+    .count { color: var(--muted); font-size: 13px; white-space: nowrap; }
+    .add-row { display: flex; gap: 10px; }
+    input { min-width: 0; flex: 1; border: 1px solid var(--line); background: #fffdfb; border-radius: 12px; padding: 12px 14px; font: inherit; outline: none; }
+    input:focus { border-color: #f2a17e; box-shadow: 0 0 0 3px rgba(240,120,72,.12); }
+    .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+    #menuList { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+    .dish { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 14px; padding: 11px 12px; background: #fffdfa; min-width: 0; }
+    .dish-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+    .dish-actions { display: flex; gap: 5px; }
+    .icon-btn { width: 30px; height: 30px; border-radius: 9px; color: var(--muted); background: #f7f1eb; font-size: 14px; }
+    .icon-btn:hover { background: #eee2d7; color: var(--ink); }
+    .icon-btn.delete:hover { color: var(--red); background: #fff0ef; }
+    .empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 26px 10px; border: 1px dashed var(--line); border-radius: 14px; }
+    .status { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--muted); font-size: 12px; margin-top: 18px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #e4a13d; }
+    .dot.ok { background: var(--green); }
+    .dot.bad { background: var(--red); }
+    .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #342b25; color: white; padding: 11px 16px; border-radius: 12px; font-size: 13px; box-shadow: var(--shadow); display: none; max-width: calc(100% - 32px); z-index: 5; }
+    @media (max-width: 560px) {
+      .wrap { width: min(100% - 22px, 920px); padding-top: 28px; }
+      .panel { padding: 18px; border-radius: 19px; }
+      .add-row { flex-direction: column; }
+      .add-row .primary { width: 100%; }
+      .section-head { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="eyebrow">DAILY FOOD PICKER</div>
+      <h1>今天吃什么？🍜</h1>
+      <div class="subtitle">把想吃的都放进菜单，让选择变得简单一点。</div>
+    </header>
+
+    <section class="panel draw-panel">
+      <div class="dish-label">选择困难症交给我</div>
+      <div id="pickedDish" aria-live="polite">准备好开始了吗？</div>
+      <button class="primary" id="drawBtn" type="button">🎲 帮我决定</button>
+    </section>
+
+    <section class="panel">
+      <div class="section-head">
+        <h2>🥢 菜单管理</h2>
+        <span class="count" id="count">正在连接…</span>
+      </div>
+      <form class="add-row" id="addForm">
+        <input id="dishInput" type="text" maxlength="40" placeholder="添加一道菜，例如：番茄炒蛋" autocomplete="off">
+        <button class="primary" type="submit" id="addBtn">＋ 添加菜品</button>
+      </form>
+      <p class="hint">所有人看到的是同一份菜单；新增、修改和删除会实时同步。</p>
+    </section>
+
+    <section class="panel">
+      <div class="section-head">
+        <h2>📋 共享菜单</h2>
+        <span class="count">点击铅笔可修改</span>
+      </div>
+      <div id="menuList"><div class="empty">正在加载菜单…</div></div>
+      <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">正在连接共享菜单…</span></div>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status"></div>
+
+  <!-- Firebase compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script>
+    // Firebase Web app configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyDMIpW78WCJSN4E0pq2D2AFemmur3buelI",
+      authDomain: "today-eat-165d4.firebaseapp.com",
+      projectId: "today-eat-165d4",
+      storageBucket: "today-eat-165d4.firebasestorage.app",
+      messagingSenderId: "1061868928901",
+      appId: "1:1061868928901:web:91c571fd4ec6cd4ac50eec"
+    };
+
+    const app = firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+    const menuCollection = db.collection("menuItems");
+
+    const menuList = document.getElementById("menuList");
+    const countEl = document.getElementById("count");
+    const pickedDish = document.getElementById("pickedDish");
+    const drawBtn = document.getElementById("drawBtn");
+    const addForm = document.getElementById("addForm");
+    const dishInput = document.getElementById("dishInput");
+    const addBtn = document.getElementById("addBtn");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const toastEl = document.getElementById("toast");
+
+    let dishes = [];
+    let unsubscribeMenu = null;
+    let toastTimer = null;
+
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.style.display = "block";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.style.display = "none", 2600);
+    }
+
+    function setStatus(message, kind) {
+      statusText.textContent = message;
+      statusDot.className = "dot" + (kind ? " " + kind : "");
+    }
+
+    function renderMenu() {
+      countEl.textContent = `共 ${dishes.length} 道菜`;
+      menuList.innerHTML = "";
+      if (!dishes.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "菜单还是空的，先添加几道想吃的菜吧。";
+        menuList.appendChild(empty);
+        return;
+      }
+      dishes.forEach((dish) => {
+        const item = document.createElement("div");
+        item.className = "dish";
+
+        const name = document.createElement("span");
+        name.className = "dish-name";
+        name.textContent = dish.name;
+
+        const actions = document.createElement("div");
+        actions.className = "dish-actions";
+
+        const edit = document.createElement("button");
+        edit.className = "icon-btn";
+        edit.type = "button";
+        edit.title = "修改菜名";
+        edit.setAttribute("aria-label", `修改${dish.name}`);
+        edit.textContent = "✎";
+        edit.addEventListener("click", () => editDish(dish));
+
+        const del = document.createElement("button");
+        del.className = "icon-btn delete";
+        del.type = "button";
+        del.title = "删除菜品";
+        del.setAttribute("aria-label", `删除${dish.name}`);
+        del.textContent = "×";
+        del.addEventListener("click", () => deleteDish(dish));
+
+        actions.append(edit, del);
+        item.append(name, actions);
+        menuList.appendChild(item);
+      });
+    }
+
+    async function addDish(name) {
+      await menuCollection.add({
+        name,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    }
+
+    async function editDish(dish) {
+      const nextName = prompt("请输入新的菜名：", dish.name);
+      if (nextName === null) return;
+      const cleanName = nextName.trim();
+      if (!cleanName) {
+        showToast("菜名不能为空。");
+        return;
+      }
+      try {
+        await menuCollection.doc(dish.id).update({ name: cleanName });
+        showToast("修改成功，已同步给大家。");
+      } catch (error) {
+        console.error(error);
+        showToast("修改失败，请检查网络或数据库权限。");
+      }
+    }
+
+    async function deleteDish(dish) {
+      if (!confirm(`确定删除「${dish.name}」吗？`)) return;
+      try {
+        await menuCollection.doc(dish.id).delete();
+        showToast("已删除，并同步给大家。");
+      } catch (error) {
+        console.error(error);
+        showToast("删除失败，请检查网络或数据库权限。");
+      }
+    }
+
+    addForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = dishInput.value.trim();
+      if (!name) {
+        showToast("先输入菜名哦。");
+        dishInput.focus();
+        return;
+      }
+      addBtn.disabled = true;
+      try {
+        await addDish(name);
+        dishInput.value = "";
+        showToast("添加成功，大家都能看到了。");
+      } catch (error) {
+        console.error(error);
+        showToast("添加失败，请检查网络或数据库权限。");
+      } finally {
+        addBtn.disabled = false;
+        dishInput.focus();
+      }
+    });
+
+    drawBtn.addEventListener("click", () => {
+      if (!dishes.length) {
+        pickedDish.textContent = "菜单里还没有菜品";
+        return;
+      }
+      drawBtn.disabled = true;
+      let count = 0;
+      const chosen = dishes[Math.floor(Math.random() * dishes.length)];
+      const animation = setInterval(() => {
+        const candidate = dishes[Math.floor(Math.random() * dishes.length)];
+        pickedDish.textContent = candidate.name;
+        count += 1;
+        if (count >= 12) {
+          clearInterval(animation);
+          pickedDish.textContent = chosen.name;
+          drawBtn.disabled = false;
+        }
+      }, 75);
+    });
+
+    async function start() {
+      try {
+        setStatus("正在进行匿名登录…", "");
+        await auth.signInAnonymously();
+        setStatus("已连接，菜单会实时同步", "ok");
+        unsubscribeMenu = menuCollection.onSnapshot((snapshot) => {
+          dishes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+            .filter(item => typeof item.name === "string")
+            .sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+          renderMenu();
+        }, (error) => {
+          console.error(error);
+          setStatus("读取菜单失败，请检查 Firestore Rules", "bad");
+          menuList.innerHTML = '<div class="empty">暂时无法读取共享菜单，请检查网络和数据库权限。</div>';
+        });
+      } catch (error) {
+        console.error(error);
+        setStatus("连接失败，请检查 Firebase Authentication 设置", "bad");
+        menuList.innerHTML = '<div class="empty">连接 Firebase 失败。请确认 Anonymous 匿名登录已启用，并检查 Firebase 配置。</div>';
+        countEl.textContent = "连接失败";
+      }
+    }
+
+    start();
+    window.addEventListener("beforeunload", () => {
+      if (unsubscribeMenu) unsubscribeMenu();
+    });
+  </script>
+</body>
+</html>
